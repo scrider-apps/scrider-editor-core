@@ -1,23 +1,12 @@
 import { Delta, isInsert, isTextInsert, type Op } from '@scrider/delta';
 
-import {
-  collapseFillerParagraphNewlinesInOps,
-  isPresentationOnlyFillerAttrs,
-} from '../collapseFillerParagraphs';
-import { normalizePastedSimpleTableCellOps } from '../normalizeSimpleTablePaste';
+import { isPresentationOnlyFillerAttrs } from '../collapseFillerParagraphs';
 import { splitTextOpsAtNewlines } from '../splitTextOpsAtNewlines';
 import {
   dedupeEmbeddedNewlineBeforeStandaloneNewline,
-  splitGluedParagraphBoundariesInTextOps,
-  stripRedundantPlainNewlineTail,
   stripSinglePlainParagraphTailWhenInlineOnly,
 } from './glueAndTails';
-import {
-  splitLineBeforeContainerBlockEmbeds,
-  stripGapBetweenHeadingAndContainerBlockEmbed,
-} from './blockEmbedLines';
-import { collapseEmptyListItemNewlines, stripDecorativeListMarkerOps } from './emptyListItems';
-import { stripGapBetweenTableAndBlockEmbed } from './tableGaps';
+import { splitLineBeforeContainerBlockEmbeds } from './blockEmbedLines';
 
 /**
  * Normalize pasted ops to canonical Quill block structure:
@@ -25,12 +14,10 @@ import { stripGapBetweenTableAndBlockEmbed } from './tableGaps';
  * - no duplicate paragraph terminators (text+\n op followed by \n op)
  * - a `{ block }` container embed always starts its own line
  *   (see splitLineBeforeContainerBlockEmbeds)
- * - blank lines between a heading and the following `{ block }` embed
- *   (markdown `###\n\n<table>` CommonMark HTML-block separator)
- * - Busuu spacer paragraphs collapsed (see collapseFillerParagraphNewlinesInOps)
- * - extra empty list items collapsed (LMS nested `<div>` inside `<li>`)
- * - decorative `•` glyphs stripped from list item starts
- * - no redundant plain `\n` runs at fragment tail
+ * - a one-line fragment stays inline (no extra paragraph break)
+ *
+ * Foreign-HTML and Markdown guesses (glued `?Use`, LMS bullets, Busuu
+ * spacers, heading/table gaps) run in the editor before this step.
  */
 /** Inline `softBreak` embed (`<br>` within a paragraph) — never a block. */
 export function isSoftBreakOp(op: Op): boolean {
@@ -79,18 +66,9 @@ export function collapseTrailingBlankPasteOps(ops: Op[]): Op[] {
 }
 
 export function canonicalizePasteOps(ops: readonly Op[]): Op[] {
-  let result = splitGluedParagraphBoundariesInTextOps(ops);
-  result = splitTextOpsAtNewlines(result);
-  result = normalizePastedSimpleTableCellOps(result);
+  let result = splitTextOpsAtNewlines(ops);
   result = dedupeEmbeddedNewlineBeforeStandaloneNewline(result);
   result = splitLineBeforeContainerBlockEmbeds(result);
-  result = collapseFillerParagraphNewlinesInOps(result);
-  result = stripGapBetweenHeadingAndContainerBlockEmbed(result);
-  result = stripDecorativeListMarkerOps(result);
-  result = collapseEmptyListItemNewlines(result);
-  result = stripGapBetweenTableAndBlockEmbed(result);
-  result = stripRedundantPlainNewlineTail(result);
-  result = collapseTrailingBlankPasteOps(result);
   result = stripSinglePlainParagraphTailWhenInlineOnly(result);
   return result;
 }
@@ -134,9 +112,8 @@ export function collectOpsInCharRange(
 /**
  * Re-run {@link canonicalizePasteOps} on a pasted range.
  *
- * Must run BEFORE document-settings bake: the filler-collapse step rewrites
- * presentation-only `\n` ops to plain paragraph breaks (dropping attributes),
- * which would otherwise strip freshly-baked `scrider-*` settings.
+ * Structural only. Foreign-HTML spacers are collapsed in the editor before
+ * this step, so document-settings bake must still run afterwards.
  */
 export function canonicalizePasteDeltaRange(
   delta: Delta,

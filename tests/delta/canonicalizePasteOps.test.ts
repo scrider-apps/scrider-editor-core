@@ -1,17 +1,42 @@
 import { describe, expect, it } from 'vitest';
-import type { InsertOp } from '@scrider/delta';
+import type { InsertOp, Op } from '@scrider/delta';
 import { Delta, isInsert, isTextInsert } from '@scrider/delta';
 
+import { collapseFillerParagraphNewlinesInOps } from '../../src/delta/collapseFillerParagraphs';
+import { normalizePastedSimpleTableCellOps } from '../../src/delta/normalizeSimpleTablePaste';
+import { splitTextOpsAtNewlines } from '../../src/delta/splitTextOpsAtNewlines';
 import {
   adjustPasteInsertIndex,
   adjustTextInsertIndex,
   dividerLineToDeleteBackward,
   skipDividerLineOnArrow,
   canonicalizePasteOps,
+  collapseEmptyListItemNewlines,
+  collapseTrailingBlankPasteOps,
+  dedupeEmbeddedNewlineBeforeStandaloneNewline,
   ensureSeparatorLineAfterPastedTable,
   pasteCaretIndexInRange,
+  splitLineBeforeContainerBlockEmbeds,
+  stripDecorativeListMarkerOps,
+  stripGapBetweenHeadingAndContainerBlockEmbed,
   stripGapBetweenTableAndBlockEmbed,
+  stripRedundantPlainNewlineTail,
 } from '../../src/delta/canonicalizePasteOps';
+
+/** Steps the editor runs for foreign HTML. Core `canonicalizePasteOps` does not. */
+function foreignHtmlSteps(ops: readonly Op[]): Op[] {
+  let result = splitTextOpsAtNewlines(ops);
+  result = normalizePastedSimpleTableCellOps(result);
+  result = dedupeEmbeddedNewlineBeforeStandaloneNewline(result);
+  result = splitLineBeforeContainerBlockEmbeds(result);
+  result = collapseFillerParagraphNewlinesInOps(result);
+  result = stripDecorativeListMarkerOps(result);
+  result = collapseEmptyListItemNewlines(result);
+  result = stripGapBetweenTableAndBlockEmbed(result);
+  result = stripRedundantPlainNewlineTail(result);
+  result = collapseTrailingBlankPasteOps(result);
+  return result;
+}
 
 describe('canonicalizePasteOps', () => {
   it('does not merge standalone table-cell newline with following spacer newline', () => {
@@ -52,7 +77,7 @@ describe('canonicalizePasteOps', () => {
       { insert: 'Below' },
       { insert: '\n' },
     ];
-    const prepared = canonicalizePasteOps(raw);
+    const prepared = foreignHtmlSteps(raw);
     expect(prepared).toEqual([
       { insert: 'Cell' },
       { insert: '\n', attributes: { 'table-row': 0, 'table-col': 1 } },
@@ -100,7 +125,7 @@ describe('canonicalizePasteOps', () => {
       { insert: 'Heading' },
       { insert: '\n', attributes: { header: 2 } },
     ];
-    const prepared = canonicalizePasteOps(raw);
+    const prepared = foreignHtmlSteps(raw);
     expect(prepared).toEqual([
       { insert: 'Paragraph text.' },
       { insert: '\n' },
@@ -147,7 +172,7 @@ describe('canonicalizePasteOps', () => {
       { insert: '\n' },
       { insert: '\n' },
     ];
-    const prepared = canonicalizePasteOps(raw);
+    const prepared = foreignHtmlSteps(raw);
 
     // Nothing blank survives past the last cell except a single `\n`.
     const lastCellIdx = prepared.findIndex(
@@ -213,7 +238,7 @@ describe('canonicalizePasteOps', () => {
       { insert: { image: 'https://example.com/banner.png' } },
       { insert: '\n\n\n' },
     ];
-    const prepared = canonicalizePasteOps(raw);
+    const prepared = foreignHtmlSteps(raw);
     expect(prepared[0]).toEqual({ insert: tableBlock });
     expect(prepared[1]).toEqual({ insert: '\n' });
     expect(prepared[2]).toEqual({ insert: { image: 'https://example.com/banner.png' } });
@@ -472,7 +497,7 @@ describe('ensureSeparatorLineAfterPastedTable', () => {
   });
 
   it('collapses extra empty bullet items from nested list HTML', () => {
-    const prepared = canonicalizePasteOps([
+    const prepared = foreignHtmlSteps([
       { insert: 'Direct Speech', attributes: { bold: true } },
       { insert: ' is a statement.' },
       { insert: '\n\n\n\n', attributes: { list: 'bullet' } },
@@ -492,7 +517,7 @@ describe('ensureSeparatorLineAfterPastedTable', () => {
   });
 
   it('strips a leading decorative bullet glyph on list items', () => {
-    const prepared = canonicalizePasteOps([
+    const prepared = foreignHtmlSteps([
       { insert: '•' },
       { insert: 'Direct Speech', attributes: { bold: true } },
       { insert: '\n', attributes: { list: 'bullet' } },
@@ -524,7 +549,7 @@ describe('ensureSeparatorLineAfterPastedTable', () => {
       { insert: { divider: true } },
       { insert: '\n' },
     ];
-    const prepared = canonicalizePasteOps(raw);
+    const prepared = stripGapBetweenTableAndBlockEmbed(raw);
     const headers = prepared.filter(
       (op) => isTextInsert(op) && op.insert === '\n' && op.attributes?.header === 3,
     );
@@ -585,7 +610,7 @@ describe('ensureSeparatorLineAfterPastedTable', () => {
     // valid CommonMark; parsePastedMarkdown then keeps that blank as a
     // paragraph and Ctrl+V grows a gap the source never had.
     const table = { block: { type: 'table', cells: {}, rows: 1, cols: 1 } };
-    const prepared = canonicalizePasteOps([
+    const prepared = stripGapBetweenHeadingAndContainerBlockEmbed([
       { insert: 'Opening (Letter Start)' },
       { insert: '\n', attributes: { header: 3 } },
       { insert: '\n' },

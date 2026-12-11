@@ -230,6 +230,7 @@ export {
 } from './delta/newlineBlockAttributes';
 
 export { splitTextOpsAtNewlines } from './delta/splitTextOpsAtNewlines';
+export { collapseFillerParagraphNewlinesInOps } from './delta/collapseFillerParagraphs';
 export {
   deltaHasSimpleTableOps,
   normalizePastedSimpleTableCellOps,
@@ -244,12 +245,19 @@ export {
   skipDividerLineOnArrow,
   canonicalizePasteOps,
   canonicalizePasteDeltaRange,
+  collapseEmptyListItemNewlines,
+  collapseTrailingBlankPasteOps,
+  dedupeEmbeddedNewlineBeforeStandaloneNewline,
   ensureSeparatorLineAfterPastedTable,
   pasteCaretIndexInRange,
   pasteCaretIndexBelowBlockEmbed,
   pasteOpsContainBlockOwnedEmbed,
   pasteOpsContainTableGrid,
+  splitLineBeforeContainerBlockEmbeds,
+  stripDecorativeListMarkerOps,
+  stripGapBetweenHeadingAndContainerBlockEmbed,
   stripGapBetweenTableAndBlockEmbed,
+  stripRedundantPlainNewlineTail,
 } from './delta/canonicalizePasteOps';
 
 export { findCurrentLineNewline, isAtLineStart } from './commands/structure/lineHelpers';

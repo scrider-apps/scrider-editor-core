@@ -302,7 +302,7 @@ describe('handlePaste', () => {
     expect(handlePaste(state, '<p>X</p>')).toBe(state);
   });
 
-  it('normalizes duplicate table-row newlines on insertPastedOps (Busuu htmlToDelta shape)', () => {
+  it('leaves duplicate table-row newlines for the editor (Busuu htmlToDelta shape)', () => {
     const ops = [
       { insert: 'My grandfather ' },
       { insert: 'sold', attributes: { bold: true } },
@@ -329,7 +329,7 @@ describe('handlePaste', () => {
       (op) =>
         isTextInsert(op) && op.insert === '\n' && op.attributes && 'table-row' in op.attributes,
     );
-    expect(cellNewlines).toHaveLength(4);
+    expect(cellNewlines).toHaveLength(7);
     const plain = result.delta.ops
       .filter(isTextInsert)
       .map((o) => o.insert)
@@ -361,7 +361,7 @@ describe('handlePaste', () => {
     ).toBe(true);
   });
 
-  it('collapses trailing empty paragraphs after table paste (Busuu HTML tail)', () => {
+  it('keeps trailing empty paragraphs after table paste for the editor', () => {
     const html = `<table><tbody>
 <tr><td><p>Cell A</p></td><td><p>Cell B</p></td></tr>
 </tbody></table>
@@ -387,7 +387,7 @@ describe('handlePaste', () => {
           op.insert === '\n' &&
           (!op.attributes || !('table-row' in op.attributes)),
       );
-    expect(trailingPlainNewlines.length).toBeLessThanOrEqual(1);
+    expect(trailingPlainNewlines.length).toBeGreaterThan(1);
 
     const plain = ops
       .filter(isTextInsert)
@@ -397,7 +397,7 @@ describe('handlePaste', () => {
     expect(plain).toContain('Cell B');
   });
 
-  it('preparePastedOps collapses trailing plain newlines after simple table', () => {
+  it('preparePastedOps keeps trailing plain newlines after a simple table', () => {
     const raw = [
       { insert: 'A' },
       { insert: '\n', attributes: { 'table-row': 0, 'table-col': 0 } },
@@ -408,10 +408,7 @@ describe('handlePaste', () => {
       { insert: '\n' },
     ];
     const prepared = preparePastedOps(raw);
-    expect(prepared[prepared.length - 1]).toEqual({
-      insert: '\n',
-      attributes: { 'table-row': 0, 'table-col': 1 },
-    });
+    expect(prepared[prepared.length - 1]).toEqual({ insert: '\n' });
     expect(
       prepared.filter(
         (op) =>
@@ -419,10 +416,10 @@ describe('handlePaste', () => {
           op.insert === '\n' &&
           (!op.attributes || !('table-row' in op.attributes)),
       ),
-    ).toHaveLength(0);
+    ).toHaveLength(3);
   });
 
-  it('preparePastedOps replaces Busuu spacer between ? and Use with plain newline', () => {
+  it('preparePastedOps keeps a presentation spacer between paragraphs', () => {
     const raw = [
       { insert: 'Who did the action?' },
       {
@@ -440,17 +437,7 @@ describe('handlePaste', () => {
       (op) =>
         isTextInsert(op) && op.insert === '\n' && op.attributes?.['scrider-line-height'] != null,
     );
-    expect(presentationSpacers).toHaveLength(0);
-    const plainBreak = prepared.findIndex(
-      (op, i) =>
-        isTextInsert(op) &&
-        op.insert === '\n' &&
-        !op.attributes &&
-        prepared[i - 1] &&
-        isTextInsert(prepared[i - 1]!) &&
-        (prepared[i - 1] as { insert: string }).insert === 'Who did the action?',
-    );
-    expect(plainBreak).toBeGreaterThanOrEqual(0);
+    expect(presentationSpacers).toHaveLength(1);
   });
 
   it('preparePastedOps does not glue a heading onto the previous paragraph', () => {
@@ -718,15 +705,15 @@ describe('handlePaste', () => {
     ).toBe(8);
   });
 
-  it('preparePastedOps splits glued ?Use into paragraph break', () => {
+  it('preparePastedOps does not split glued ?Use', () => {
     const raw = [{ insert: 'Who did the action?Use "by" if needed.' }, { insert: '\n' }];
     const prepared = preparePastedOps(raw);
     const plain = prepared
       .filter(isTextInsert)
       .map((o) => o.insert)
       .join('');
-    expect(plain).toContain('Who did the action?\nUse');
-    expect(plain).not.toContain('action?Use');
+    expect(plain).toContain('action?Use');
+    expect(plain).not.toContain('action?\nUse');
   });
 
   it('preparePastedOps does not split lowercase dotted abbreviations', () => {
@@ -743,7 +730,7 @@ describe('handlePaste', () => {
     expect(plain).not.toContain('i.\ni.\nd.');
   });
 
-  it('preparePastedOps keeps initials and still splits a short glued word', () => {
+  it('preparePastedOps keeps initials and a short glued word on one line', () => {
     const raw = [
       {
         insert:
@@ -756,12 +743,14 @@ describe('handlePaste', () => {
       .filter(isTextInsert)
       .map((o) => o.insert)
       .join('');
-    expect(plain).toContain('Kulikov A.V., Golubin A.Yu. Next A.Yu, A.Yu;');
-    expect(plain).toContain('action?\nIt matters?\nDo check.');
+    expect(plain).toContain(
+      'Kulikov A.V., Golubin A.Yu. Next A.Yu, A.Yu; Who did the action?It matters?Do check.',
+    );
     expect(plain).not.toContain('A.\n');
+    expect(plain).not.toContain('action?\n');
   });
 
-  it('preparePastedOps collapses filler runs at document tail (Busuu footer)', () => {
+  it('preparePastedOps keeps filler runs at document tail', () => {
     const raw = [
       { insert: 'Footer line' },
       { insert: '\n', attributes: { align: 'center' } },
@@ -774,10 +763,10 @@ describe('handlePaste', () => {
       (op) =>
         isTextInsert(op) && op.insert === '\n' && (!op.attributes || !('align' in op.attributes)),
     );
-    expect(filler.length).toBeLessThanOrEqual(1);
+    expect(filler.length).toBe(3);
   });
 
-  it('preparePastedOps removes single presentation newline between table and divider', () => {
+  it('preparePastedOps keeps a presentation newline between table and divider', () => {
     const raw = [
       { insert: 'Cell' },
       { insert: '\n', attributes: { 'table-row': 0, 'table-col': 1 } },
@@ -809,12 +798,12 @@ describe('handlePaste', () => {
       }
     }
     expect(lastTableIdx).toBeGreaterThanOrEqual(0);
-    expect(dividerIdx).toBe(lastTableIdx + 1);
+    expect(dividerIdx).toBe(lastTableIdx + 2);
     const gapBetween = prepared.slice(lastTableIdx + 1, dividerIdx);
-    expect(gapBetween.filter((op) => isTextInsert(op) && op.insert === '\n')).toHaveLength(0);
+    expect(gapBetween.filter((op) => isTextInsert(op) && op.insert === '\n')).toHaveLength(1);
   });
 
-  it('preparePastedOps removes filler newlines between table and divider (Busuu fragment)', () => {
+  it('preparePastedOps keeps filler newlines between table and divider', () => {
     const raw = [
       { insert: 'Cell A' },
       { insert: '\n', attributes: { 'table-row': 0, 'table-col': 0 } },
@@ -864,7 +853,7 @@ describe('handlePaste', () => {
           op.insert === '\n' &&
           (!op.attributes || !('table-row' in op.attributes)),
       );
-    expect(fillerBeforeDivider).toHaveLength(0);
+    expect(fillerBeforeDivider).toHaveLength(3);
 
     const trailingFiller = prepared
       .slice(dividerIdx)
@@ -874,7 +863,7 @@ describe('handlePaste', () => {
           op.insert === '\n' &&
           (!op.attributes || !('table-row' in op.attributes)),
       );
-    expect(trailingFiller.length).toBeLessThanOrEqual(2);
+    expect(trailingFiller.length).toBeGreaterThan(2);
   });
 
   it('does not introduce line break when pasting inline HTML', () => {
