@@ -5,17 +5,26 @@ import { blockAttrsAtNewlineInOp } from '../newlineBlockAttributes';
 
 /** Busuu HTML sometimes glues `</p><p>` into `?Use` inside one text op. */
 export function splitGluedParagraphBoundariesInTextOps(ops: readonly Op[]): Op[] {
-  // A lowercase letter after punctuation is commonly an abbreviation
-  // (`i.i.d.`, `e.g.`), not a lost paragraph boundary. The known malformed
-  // HTML case starts the glued paragraph with an uppercase letter (`?Use`).
-  const GLUED = /([.!?])([A-Z])/g;
+  // A lost paragraph boundary is punctuation plus a word (`?Use`, `?It`).
+  // The word starts with an uppercase letter and continues in lowercase.
+  // Lowercase abbreviations (`i.i.d.`) never match. Initials stay too:
+  // `A.V.` has no lowercase after the capital, and a two-letter initial
+  // before `.` `,` or `;` (`A.Yu.`, `A.Yu,`, `A.Yu;`) is not a new word.
+  const GLUED = /([.!?])([A-Z][a-z]+)/g;
   const result: Op[] = [];
   for (const op of ops) {
-    if (!isTextInsert(op) || typeof op.insert !== 'string' || !/[.!?][A-Z]/.test(op.insert)) {
+    if (!isTextInsert(op) || typeof op.insert !== 'string' || !/[.!?][A-Z][a-z]/.test(op.insert)) {
       result.push(op);
       continue;
     }
-    const replaced = op.insert.replace(GLUED, '$1\n$2');
+    const source = op.insert;
+    const replaced = source.replace(GLUED, (match, punct: string, word: string, offset: number) => {
+      const after = source[offset + match.length];
+      if (word.length === 2 && (after === '.' || after === ',' || after === ';')) {
+        return match;
+      }
+      return `${punct}\n${word}`;
+    });
     result.push(
       op.attributes ? { insert: replaced, attributes: { ...op.attributes } } : { insert: replaced },
     );

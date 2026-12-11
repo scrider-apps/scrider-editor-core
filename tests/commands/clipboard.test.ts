@@ -743,6 +743,24 @@ describe('handlePaste', () => {
     expect(plain).not.toContain('i.\ni.\nd.');
   });
 
+  it('preparePastedOps keeps initials and still splits a short glued word', () => {
+    const raw = [
+      {
+        insert:
+          'Kulikov A.V., Golubin A.Yu. Next A.Yu, A.Yu; Who did the action?It matters?Do check.',
+      },
+      { insert: '\n' },
+    ];
+    const prepared = preparePastedOps(raw);
+    const plain = prepared
+      .filter(isTextInsert)
+      .map((o) => o.insert)
+      .join('');
+    expect(plain).toContain('Kulikov A.V., Golubin A.Yu. Next A.Yu, A.Yu;');
+    expect(plain).toContain('action?\nIt matters?\nDo check.');
+    expect(plain).not.toContain('A.\n');
+  });
+
   it('preparePastedOps collapses filler runs at document tail (Busuu footer)', () => {
     const raw = [
       { insert: 'Footer line' },
