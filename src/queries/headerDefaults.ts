@@ -30,8 +30,11 @@ export type HeaderLevel = 1 | 2 | 3 | 4 | 5 | 6;
 export type HeaderSizeMap = Readonly<Record<HeaderLevel, string>>;
 export type HeaderSizePresetName = 'scrider' | 'google' | 'word' | 'browser' | 'githubEm';
 
-/** Heading margin/decoration preset (CSS-only, Settings → editor presentation). */
-export type HeadingDecorationPreset = 'none' | 'scrider' | 'github' | 'llm' | 'lage';
+/**
+ * Heading margin/decoration preset (CSS-only, Settings → editor presentation).
+ * `none` is no margin. `default` is `0.5em` below the heading. Since core 2.2.2.
+ */
+export type HeadingDecorationPreset = 'none' | 'default' | 'scrider' | 'github' | 'llm' | 'lage';
 
 /**
  * Named size-grid presets. Each preset is a frozen map level → pt-string.
