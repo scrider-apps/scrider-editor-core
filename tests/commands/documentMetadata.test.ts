@@ -76,6 +76,19 @@ describe('documentMetadataEquals', () => {
       documentMetadataEquals({ lineSpacing: 1.5 }, { lineSpacing: 1.5, headingBold: true }),
     ).toBe(false);
   });
+
+  it('compares arrays and objects by value', () => {
+    const sizes = (h3: string) =>
+      ({ headingSizes: ['14pt', '14pt', h3, '12pt', '12pt', '12pt'] }) as unknown as ScriderDocumentMetadata;
+    expect(documentMetadataEquals(sizes('14pt'), sizes('14pt'))).toBe(true);
+    expect(documentMetadataEquals(sizes('14pt'), sizes('13pt'))).toBe(false);
+    expect(
+      documentMetadataEquals(
+        { tableFormat: { lineSpacing: 1 } } as ScriderDocumentMetadata,
+        { tableFormat: { lineSpacing: 1 } } as ScriderDocumentMetadata,
+      ),
+    ).toBe(true);
+  });
 });
 
 describe('setDocumentMetadata', () => {

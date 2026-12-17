@@ -46,8 +46,24 @@ export function normalizeDocumentMetadata(
   return Object.keys(result).length > 0 ? result : null;
 }
 
+/** Arrays and plain objects (`headingSizes`, `tableFormat`) compare by value. */
+function metadataValueEquals(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== 'object' || typeof b !== 'object' || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const aRecord = a as Record<string, unknown>;
+  const bRecord = b as Record<string, unknown>;
+  const keys = Object.keys(aRecord);
+  if (keys.length !== Object.keys(bRecord).length) return false;
+  return keys.every(
+    (key) =>
+      Object.prototype.hasOwnProperty.call(bRecord, key) &&
+      metadataValueEquals(aRecord[key], bRecord[key]),
+  );
+}
+
 /**
- * Shallow value equality for normalized document metadata (fields are primitives).
+ * Value equality for normalized document metadata.
  * `null` compares equal only to `null`.
  */
 export function documentMetadataEquals(
@@ -64,7 +80,7 @@ export function documentMetadataEquals(
 
   for (const key of aKeys) {
     if (!Object.prototype.hasOwnProperty.call(bRecord, key)) return false;
-    if (aRecord[key] !== bRecord[key]) return false;
+    if (!metadataValueEquals(aRecord[key], bRecord[key])) return false;
   }
   return true;
 }
